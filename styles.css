@@ -1,0 +1,557 @@
+/* ============================================
+   微博舆情管理平台 - 科幻浅蓝科技风CSS v4
+   ============================================ */
+
+/* ---- 全局变量 ---- */
+:root {
+    --cyan: #00b4d8;
+    --cyan-bright: #00d4ff;
+    --blue: #0077b6;
+    --blue-deep: #023e8a;
+    --neon-blue: #4cc9f0;
+    --light-bg: #caf0f8;
+    --bg: #e0f4ff;
+    --card-bg: #f0f9ff;
+    --card-border: #a9d6e5;
+    --text-primary: #0a1628;
+    --text-secondary: #3a6880;
+    --text-muted: #7aaccc;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue",
+                 Helvetica, Arial, sans-serif;
+    --font-mono: "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, monospace;
+}
+
+/* ---- 全局基础 ---- */
+.stApp {
+    background: linear-gradient(180deg, #caf0f8 0%, #e0f4ff 40%, #f0f9ff 100%) !important;
+    font-family: var(--font-sans) !important;
+    color: var(--text-primary) !important;
+}
+.stApp > header { background-color: transparent !important; }
+
+/* 隐藏侧边栏 */
+section[data-testid="stSidebar"] { display: none !important; }
+
+/* 全局文字 — 排除icon元素，避免破坏Streamlit Material Symbols字体图标 */
+.stMarkdown, .stText, .stCaption, p {
+    font-family: var(--font-sans) !important;
+}
+/* span排除icon区域，防止Material Symbols字体被覆盖 */
+span:not([data-testid="stIconMaterial"]):not([data-testid="stExpanderIconSpinner"]):not([data-testid="stExpanderIcon"]) {
+    font-family: var(--font-sans) !important;
+}
+/* 强制保护Streamlit Material Symbols图标字体 */
+[data-testid="stIconMaterial"],
+[data-testid="stExpanderIconSpinner"],
+[data-testid="stExpanderIcon"],
+[data-testid="stExpander"] span[data-testid="stIconMaterial"] {
+    font-family: "Material Symbols Rounded" !important;
+}
+.stMarkdown, .stText, .stCaption {
+    color: var(--text-primary) !important;
+}
+
+/* ---- 动画 ---- */
+@keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+@keyframes pulse-glow {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.85; }
+}
+@keyframes border-flow {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+}
+@keyframes fade-in-up {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.spinning-icon {
+    animation: spin 1s linear infinite;
+    display: inline-block;
+}
+
+/* ---- 顶部导航栏 ---- */
+.top-bar {
+    background: linear-gradient(135deg, #0077b6 0%, #00b4d8 50%, #0096c7 100%);
+    border-bottom: none;
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: -8px -8px 0 -8px;
+    position: relative;
+    overflow: hidden;
+}
+.top-bar::before {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #90e0ef, #caf0f8, #90e0ef, transparent);
+    background-size: 200% 100%;
+    animation: border-flow 3s linear infinite;
+}
+.top-bar-title {
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #ffffff;
+}
+.top-bar-title .sub {
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: rgba(255,255,255,0.7);
+    letter-spacing: 1px;
+    margin-left: 8px;
+}
+.top-bar-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+/* ---- 步骤进度条 ---- */
+.step-progress-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    margin: 28px 0;
+    padding: 20px 0;
+}
+.step-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+}
+.step-dot {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    transition: all 0.4s ease;
+    flex-shrink: 0;
+    position: relative;
+}
+.step-dot.done {
+    background: linear-gradient(135deg, #00b4d8, #0077b6);
+    color: white;
+}
+.step-dot.running {
+    background: linear-gradient(135deg, #0096c7, #023e8a);
+    color: white;
+    animation: pulse-glow 2s ease-in-out infinite;
+}
+.step-dot.running::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 2px solid #00b4d8;
+    animation: spin 3s linear infinite;
+    border-top-color: transparent;
+    border-right-color: transparent;
+}
+.step-dot.pending {
+    background: #e0f4ff;
+    border: 2px solid #a9d6e5;
+    color: #7aaccc;
+}
+.step-connector-line {
+    height: 3px;
+    flex: 1;
+    max-width: 100px;
+    min-width: 40px;
+    transition: background 0.4s ease;
+    border-radius: 2px;
+}
+.step-connector-line.done {
+    background: linear-gradient(90deg, #4cc9f0, #00b4d8);
+}
+.step-connector-line.pending {
+    background: #a9d6e5;
+}
+.step-label {
+    text-align: center;
+    font-size: 0.78rem;
+    margin-top: 10px;
+    max-width: 90px;
+    letter-spacing: 0.5px;
+}
+.step-label.running {
+    color: #0077b6;
+    font-weight: 600;
+}
+.step-label.done { color: #00b4d8; }
+.step-label.pending { color: #7aaccc; }
+
+/* ---- 科幻面板 ---- */
+.sci-panel {
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 12px;
+    background: #ffffff;
+    position: relative;
+    overflow: hidden;
+    animation: fade-in-up 0.4s ease-out;
+}
+
+/* 面板边框颜色 */
+.sci-panel.mas1 { border-left: 3px solid #00b4d8; }
+.sci-panel.mas2 { border-left: 3px solid #0077b6; }
+.sci-panel.mas3 { border-left: 3px solid #4cc9f0; }
+.sci-panel.mas4 { border-left: 3px solid #023e8a; }
+.sci-panel.hitl { border-left: 3px solid #0096c7; }
+.sci-panel.evo  { border-left: 3px solid #00b4d8; }
+
+.panel-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+.panel-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 4px;
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: white;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+}
+.badge-mas1 { background: linear-gradient(135deg, #00b4d8, #0077b6); }
+.badge-mas2 { background: linear-gradient(135deg, #0077b6, #023e8a); }
+.badge-mas3 { background: linear-gradient(135deg, #4cc9f0, #0096c7); }
+.badge-mas4 { background: linear-gradient(135deg, #023e8a, #0077b6); }
+.badge-hitl { background: linear-gradient(135deg, #0096c7, #00b4d8); }
+.badge-evo  { background: linear-gradient(135deg, #00b4d8, #0096c7); }
+
+.panel-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #0a1628;
+}
+
+.agent-flow {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+}
+.agent-flow .arrow {
+    color: #00b4d8;
+    margin: 0 4px;
+}
+
+/* ---- KPI指标卡 ---- */
+.kpi-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 10px 0;
+}
+.kpi-card {
+    flex: 1 1 110px;
+    background: #ffffff;
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 14px 8px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+    animation: fade-in-up 0.4s ease-out;
+}
+.kpi-card::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 3px;
+}
+.kpi-card.cyan::after   { background: #00b4d8; }
+.kpi-card.red::after    { background: #0077b6; }
+.kpi-card.amber::after  { background: #4cc9f0; }
+.kpi-card.green::after  { background: #0096c7; }
+.kpi-card.purple::after { background: #023e8a; }
+
+.kpi-value {
+    font-size: 1.6rem;
+    font-weight: 700;
+    color: #0a1628;
+    font-variant-numeric: tabular-nums;
+}
+.kpi-card.cyan .kpi-value   { color: #00b4d8; }
+.kpi-card.red .kpi-value    { color: #0077b6; }
+.kpi-card.amber .kpi-value  { color: #4cc9f0; }
+.kpi-card.green .kpi-value  { color: #0096c7; }
+.kpi-card.purple .kpi-value { color: #023e8a; }
+
+.kpi-label {
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    margin-top: 3px;
+    letter-spacing: 0.3px;
+}
+
+/* ---- 控制面板 ---- */
+.ctrl-panel {
+    background: #ffffff;
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 14px;
+    margin-bottom: 14px;
+    animation: fade-in-up 0.3s ease-out;
+}
+.ctrl-panel .ctrl-row {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+}
+.ctrl-panel .ctrl-item {
+    flex: 1 1 180px;
+}
+
+/* ---- 复核卡片 ---- */
+.review-card {
+    border: 1px solid var(--card-border);
+    border-left: 3px solid #4cc9f0;
+    border-radius: 6px;
+    padding: 12px;
+    margin: 6px 0;
+    background: #f0f9ff;
+    animation: fade-in-up 0.4s ease-out;
+}
+
+/* ---- 演化项 ---- */
+.evolution-item {
+    padding: 8px 12px;
+    margin: 4px 0;
+    border-left: 3px solid #00b4d8;
+    background: #f0f9ff;
+    border-radius: 0 6px 6px 0;
+    font-size: 0.82rem;
+    color: var(--text-primary);
+    animation: fade-in-up 0.3s ease-out;
+}
+
+/* ---- 连接线 ---- */
+.step-connector {
+    text-align: center;
+    color: #00b4d8;
+    font-size: 1.4rem;
+    padding: 3px 0;
+}
+
+/* ---- 欢迎页卡片 ---- */
+.welcome-card {
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 18px;
+    text-align: center;
+    background: #ffffff;
+    position: relative;
+    overflow: hidden;
+    animation: fade-in-up 0.5s ease-out;
+    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+.welcome-card:hover {
+    border-color: #00b4d8;
+    box-shadow: 0 2px 12px rgba(0,180,216,0.15);
+}
+.welcome-card .badge-float {
+    display: inline-block;
+    padding: 3px 12px;
+    border-radius: 4px;
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: white;
+    letter-spacing: 1.5px;
+    margin-bottom: 6px;
+}
+.welcome-card .card-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: #0a1628;
+    margin-bottom: 4px;
+}
+.welcome-card .card-sub {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+.welcome-card .agent-chain {
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    margin-top: 6px;
+    letter-spacing: 0.5px;
+}
+
+/* ---- Streamlit组件覆盖 ---- */
+div[data-testid="stStatusWidget"] {
+    border: 1px solid var(--card-border) !important;
+    border-radius: 6px !important;
+    background: #ffffff !important;
+}
+div[data-testid="stExpander"] {
+    background: #ffffff !important;
+    border: 1px solid var(--card-border) !important;
+    border-radius: 6px !important;
+}
+.stMetric {
+    background: #ffffff !important;
+    border: 1px solid var(--card-border) !important;
+    border-radius: 6px !important;
+    padding: 6px !important;
+}
+
+/* Plotly透明背景 */
+.js-plotly-plot .plotly .main-svg {
+    background: transparent !important;
+}
+
+/* DataFrame */
+.stDataFrame { font-size: 0.8rem; }
+
+/* 按钮 */
+.stButton > button {
+    border: 1px solid #00b4d8 !important;
+    background: linear-gradient(135deg, #caf0f8, #e0f4ff) !important;
+    color: #0077b6 !important;
+    font-weight: 600 !important;
+    font-family: var(--font-sans) !important;
+    letter-spacing: 0.5px !important;
+    transition: all 0.3s ease !important;
+}
+.stButton > button:hover {
+    box-shadow: 0 2px 8px rgba(0,180,216,0.2) !important;
+    border-color: #0077b6 !important;
+}
+.stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #0077b6, #00b4d8) !important;
+    color: white !important;
+    border-color: #0096c7 !important;
+}
+
+/* 输入框 */
+.stTextInput > div > div > input,
+.stSlider > div > div > div > div > input {
+    background: #ffffff !important;
+    border-color: #a9d6e5 !important;
+    color: var(--text-primary) !important;
+    font-family: var(--font-sans) !important;
+}
+
+/* 分隔线 */
+hr { border-color: #a9d6e5 !important; }
+
+/* ---- Streamlit原生组件 ---- */
+.stSuccess {
+    background-color: #e6faf5 !important;
+    border-color: #00b4d8 !important;
+    color: #0077b6 !important;
+}
+.stSuccess > div { color: #0077b6 !important; }
+.stSuccess svg { fill: #00b4d8 !important; }
+
+.stInfo {
+    background-color: #e0f4ff !important;
+    border-color: #4cc9f0 !important;
+    color: #0077b6 !important;
+}
+.stInfo > div { color: #0077b6 !important; }
+.stInfo svg { fill: #4cc9f0 !important; }
+
+.stWarning {
+    background-color: #fff3e0 !important;
+    border-color: #f4a261 !important;
+    color: #e76f51 !important;
+}
+.stWarning > div { color: #e76f51 !important; }
+
+/* st.metric */
+[data-testid="stMetricValue"] {
+    color: #0077b6 !important;
+    font-family: var(--font-sans) !important;
+}
+[data-testid="stMetricLabel"] {
+    color: var(--text-secondary) !important;
+    font-family: var(--font-sans) !important;
+}
+
+/* st.progress */
+.stProgress > div > div > div > div {
+    background: linear-gradient(90deg, #0077b6, #00b4d8) !important;
+}
+
+/* st.status */
+div[data-testid="stStatusWidget"] > div > div:first-child {
+    color: #0077b6 !important;
+}
+
+/* label统一 */
+label, .stRadio label, .stSelectbox label, .stTextInput label, .stSlider label {
+    color: var(--text-secondary) !important;
+    font-family: var(--font-sans) !important;
+}
+
+/* DataFrame表头 */
+.stDataFrame th {
+    color: #0077b6 !important;
+    background: #f0f9ff !important;
+    font-family: var(--font-sans) !important;
+}
+
+/* secondary按钮 */
+button[kind="secondary"] {
+    border-color: #a9d6e5 !important;
+    color: #0077b6 !important;
+    font-family: var(--font-sans) !important;
+}
+
+/* ---- 全局字号层级 ---- */
+h1 { font-size: 1.5rem !important; }
+h2 { font-size: 1.25rem !important; }
+h3 { font-size: 1.05rem !important; }
+h4 { font-size: 0.95rem !important; }
+h5 { font-size: 0.85rem !important; }
+
+/* 代码块 */
+code, pre {
+    font-family: var(--font-mono) !important;
+    font-size: 0.82rem !important;
+}
+
+/* 链接 */
+a {
+    color: #0077b6 !important;
+    text-decoration: none !important;
+}
+a:hover { color: #00b4d8 !important; }
+
+/* 选中文字 */
+::selection {
+    background: rgba(0,180,216,0.2);
+    color: #0a1628;
+}
+
+/* ---- Cookie配置面板 ---- */
+.cookie-error-container {
+    border-left: 3px solid #e76f51 !important;
+    background: #fff8f0 !important;
+    border-color: #f4a261 !important;
+}
+.cookie-error-container [data-testid="stMarkdownContainer"] {
+    color: #3a6880 !important;
+}

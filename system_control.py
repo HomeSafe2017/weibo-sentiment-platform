@@ -55,10 +55,10 @@ class SystemControlCenter:
         results = {}
 
         try:
-            # ---- MAS-1: 数据接入与结构化 ----
+            # ---- MAS-1: 数据抓取与结构化 ----
             self.task_state.status = "mas1"
             self.task_state.current_mas = 1
-            self._log("[SCC] ═══ MAS-1 数据接入与结构化 ═══")
+            self._log("[SCC] ═══ MAS-1 数据抓取与结构化 ═══")
             t0 = time.time()
             contents, users, interactions, temporal_events = self.mas1.execute(keyword, max_posts)
             self.task_state.mas1_output = {

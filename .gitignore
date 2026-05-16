@@ -1,3 +1,6 @@
 venv/
 __pycache__/
 *.pyc
+config.json
+streamlit.log
+.history.md

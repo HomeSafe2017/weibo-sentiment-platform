@@ -152,44 +152,92 @@ class RiskClassifierAgent:
         self._log("[RiskClassifierAgent] 获取帖子嵌入向量...")
         post_embs = self.multimodal.get_embeddings(texts)
 
-        # 2. 获取类别embeddings
+        # 2. 使用描述句锚点获取类别embeddings（比单字标签语义更丰富）
         self._log("[RiskClassifierAgent] 获取情感类别向量...")
-        sent_embs = self.multimodal.get_embeddings(self.sentiment_categories)
+        sent_anchors = {
+            '正面': '表达对某人或某事的支持、赞扬、满意、肯定或积极评价。内容令人感到高兴、鼓舞、欣慰或充满希望，体现了认可和正向态度。',
+            '负面': '表达对某人或某事的批评、不满、担忧、愤怒、讽刺或负面评价。内容令人感到失望、愤怒、心寒、不安或恶心，体现了反对和负面态度。',
+            '中性': '客观陈述事实、分享信息、转发消息或询问问题，没有明显的正面或负面情感倾向。内容是中立的描述、一般性讨论或信息传递。',
+        }
+        sent_labels = list(sent_anchors.keys())
+        sent_descs = list(sent_anchors.values())
+        sent_embs = self.multimodal.get_embeddings(sent_descs)
 
         self._log("[RiskClassifierAgent] 获取舆情类型向量...")
-        opt_embs = self.multimodal.get_embeddings(self.opinion_types)
+        opt_anchors = {
+            '积极讨论': '人们对这个话题进行了积极的讨论，表达了支持和乐观的态度，整体氛围友好向上。',
+            '消极讨论': '人们对这个话题进行了消极的讨论，表达了不满和批评，整体氛围负面。',
+            '中立讨论': '人们对这个话题进行了中立的讨论，各自表达了不同的看法，没有明显倾向。',
+            '事实分享': '分享关于这个话题的事实、数据、新闻或信息，主要是信息传递而非表达观点。',
+            '观点表达': '表达个人对这个话题的看法、立场或见解，带有明显的主观判断。',
+            '其他': '与以上类别都不匹配的其他类型内容。',
+        }
+        opt_labels = list(opt_anchors.keys())
+        opt_descs = list(opt_anchors.values())
+        opt_embs = self.multimodal.get_embeddings(opt_descs)
 
-        # 3. 逐条分类
+        # 3. 逐条分类（使用softmax归一化置信度）
         self._log("[RiskClassifierAgent] 执行分类判定...")
         results = []
 
         for i, content in enumerate(contents):
             emb = post_embs[i]
 
-            # 情感分类
+            # 情感分类（用描述句锚点）
             sent_scores = {}
-            for j, cat in enumerate(self.sentiment_categories):
+            for j, cat in enumerate(sent_labels):
                 if j < len(sent_embs):
                     sent_scores[cat] = self.multimodal._cosine_similarity(emb, sent_embs[j])
                 else:
                     sent_scores[cat] = 0.0
             sentiment = max(sent_scores, key=sent_scores.get)
 
-            # 舆情类型分类
+            # 舆情类型分类（用描述句锚点）
             opt_scores = {}
-            for j, opt in enumerate(self.opinion_types):
+            for j, opt in enumerate(opt_labels):
                 if j < len(opt_embs):
                     opt_scores[opt] = self.multimodal._cosine_similarity(emb, opt_embs[j])
                 else:
                     opt_scores[opt] = 0.0
             opinion_type = max(opt_scores, key=opt_scores.get)
 
-            # 风险等级判定
-            confidence = max(sent_scores.values())
+            # Step 1: 3类softmax置信度
+            import math
+            sims = list(sent_scores.values())
+            exp_sims = [math.exp(s * 10) for s in sims]
+            sum_exp = sum(exp_sims)
+            probs = [e / sum_exp for e in exp_sims] if sum_exp > 0 else [0.0] * len(exp_sims)
+            confidence = max(probs)
+
+            # Step 2: 反问/讽刺检测（用正负分差距判断阴阳怪气）
+            # 原理：正常正面文本的正分远高于负分；
+            # 阴阳怪气/反问句表面说好话，但嵌入上正负分非常接近
+            is_sarcasm = False
+            if sentiment in ('正面', '中性'):
+                pos_sim = sent_scores['正面']
+                neg_sim = sent_scores['负面']
+                gap_ratio = pos_sim / max(neg_sim, 0.001)
+                # 规则A: gap很小(正负分几乎一样) → 阴阳怪气
+                # 规则B: 正负分都较高(文本同时含正负信号) → 阴阳怪气
+                if gap_ratio < 1.15 or (pos_sim > 0.28 and neg_sim > 0.25):
+                    is_sarcasm = True
+                    sentiment = '负面'
+                    exp_neg = math.exp(neg_sim * 10)
+                    exp_neu = math.exp(sent_scores['中性'] * 10)
+                    sum_exp2 = exp_neg + exp_neu
+                    confidence = exp_neg / sum_exp2 if sum_exp2 > 0 else 0.5
+
             risk_level = self._determine_risk_level(sentiment, confidence, content)
 
             # 提取证据
             evidence = self._extract_evidence(content.text, sentiment)
+
+            sent_scores_clean = {k: round(v, 4) for k, v in sent_scores.items()}
+            if is_sarcasm:
+                if not evidence:
+                    evidence = ["[反问/讽刺语气]"]
+                elif "[反问/讽刺语气]" not in str(evidence):
+                    evidence.insert(0, "[反问/讽刺语气]")
 
             rao = RiskAssessmentObject(
                 content_id=content.content_id,
@@ -198,7 +246,7 @@ class RiskClassifierAgent:
                 evidence=evidence,
                 confidence=round(confidence, 4),
                 sentiment=sentiment,
-                sentiment_scores={k: round(v, 4) for k, v in sent_scores.items()},
+                sentiment_scores=sent_scores_clean,
                 embedding_vector=emb if emb != [0.0] * 1024 else [],
             )
             results.append(rao)
@@ -207,26 +255,24 @@ class RiskClassifierAgent:
         return results
 
     def _determine_risk_level(self, sentiment, confidence, content):
-        """综合判定风险等级"""
-        if sentiment == '负面' and confidence > 0.6:
-            return 'high'
-        elif sentiment == '负面':
+        """综合判定风险等级 - 不预设领域偏见"""
+        if sentiment == '负面' and confidence > 0.75:
             return 'medium'
-        elif sentiment == '中性' and confidence > 0.7:
+        elif sentiment == '负面':
             return 'low'
         elif sentiment == '正面':
             return 'low'
         else:
-            return 'medium'
+            return 'low'
 
     def _extract_evidence(self, text, sentiment):
-        """提取关键证据短语"""
+        """提取关键证据短语 - 使用通用情感关键词，不偏袒任何领域"""
         evidence = []
+        # 纯通用情感关键词 — 仅做证据提取参考，不用于分类判定
         risk_keywords = {
-            '严重', '恶劣', '违法', '犯罪', '黑心', '骗', '坑',
-            '投诉', '举报', '维权', '曝光', '追责', '严惩',
-            '失望', '愤怒', '心寒', '可怕', '恐怖', '震惊',
-            '污染', '泄露', '隐患', '事故', '伤亡', '损失',
+            '失望', '愤怒', '心寒', '震惊', '恶心',
+            '危险', '担心', '害怕', '恐怖',
+            '虚假', '欺骗', '造假',
         }
         for kw in risk_keywords:
             if kw in text:
@@ -255,12 +301,15 @@ class RuleReviewAgent:
         reviewed_count = 0
 
         for rao in assessments:
-            # 规则1: 置信度过低 → 需人工复核
-            if rao.confidence < 0.3:
-                rao.uncertain_flag = True
-                rao.boundary_review = "置信度过低(<0.3)，建议人工复核"
-                reviewed_count += 1
-                continue
+            # 规则1: 置信度极低 + 无证据支撑 + 非中性 → 需人工复核
+            if rao.confidence < 0.12:
+                if not rao.evidence:
+                    rao.uncertain_flag = True
+                    rao.boundary_review = "置信度极低且无关键词证据，建议人工复核"
+                    reviewed_count += 1
+                    continue
+                # 有证据即使低置信度也通过
+                rao.boundary_review = f"置信度偏低但有关键词证据({len(rao.evidence)}条)，分类确认"
 
             # 规则2: 正面情感但标记高风险 → 矛盾，需复核
             if rao.sentiment == '正面' and rao.risk_level in ['high', 'critical']:
@@ -269,19 +318,23 @@ class RuleReviewAgent:
                 reviewed_count += 1
                 continue
 
-            # 规则3: 负面+高置信度 → critical升级
+            # 规则3: 负面+高置信度 → 标记为medium风险（不过度升级）
             if rao.sentiment == '负面' and rao.confidence > 0.7:
-                rao.risk_level = 'critical'
-                rao.boundary_review = "负面高置信度，升级为critical"
+                rao.risk_level = 'medium'
+                rao.boundary_review = "负面高置信度，标记medium风险"
 
-            # 规则4: 证据充分 → 确认
-            if rao.evidence and len(rao.evidence) >= 2:
-                rao.boundary_review = f"证据充分({len(rao.evidence)}条)，分类确认"
-            elif not rao.evidence and rao.sentiment == '负面':
-                rao.uncertain_flag = True
-                rao.boundary_review = "负面判定但无直接证据，建议复核"
-                reviewed_count += 1
-                continue
+            # 规则4: 设置边界审核说明（证据仅做展示参考，不用于决策是否复核）
+            if rao.evidence and len(rao.evidence) >= 1:
+                if rao.sentiment == '负面':
+                    rao.boundary_review = f"负面情感+关键词证据({len(rao.evidence)}条)"
+                else:
+                    rao.boundary_review = f"关键词证据({len(rao.evidence)}条)"
+            else:
+                # 无证据不标记复核 — 语义嵌入分类结果本身可信
+                if rao.sentiment == '负面':
+                    rao.boundary_review = "负面情感（语义判定，无特定关键词）"
+                else:
+                    rao.boundary_review = f"{rao.sentiment}情感（语义判定）"
 
         self._log(f"[RuleReviewAgent] 复核完成: {reviewed_count} 条标记需人工介入")
         return assessments

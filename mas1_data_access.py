@@ -1,4 +1,4 @@
-# MAS-1: 数据接入与结构化子系统
+# MAS-1: 数据抓取与结构化子系统
 # 内部角色: SourceAgent / StructuringAgent / MediaParsingAgent
 
 import requests
@@ -28,57 +28,113 @@ class SourceAgent:
             'Referer': 'https://m.weibo.cn/',
             'X-Requested-With': 'XMLHttpRequest',
         })
+        self._load_cookie()
+        self.data_source = "unknown"  # 记录数据来源: "real" / "simulated"
 
     def _log(self, msg):
         if self.callback:
             self.callback(msg)
 
+    def _load_cookie(self):
+        """从config.json加载微博cookie"""
+        try:
+            import os
+            config_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
+            with open(config_path, 'r', encoding='utf-8') as f:
+                config = json.load(f)
+            cookie = config.get('weibo', {}).get('cookie', '').strip()
+            if cookie:
+                self.session.headers['Cookie'] = cookie
+                self._log("[SourceAgent] 已从config.json加载Cookie")
+            else:
+                self._log("[SourceAgent] config.json中未设置Cookie，无法获取真实微博数据")
+        except Exception as e:
+            self._log("[SourceAgent] 加载Cookie失败: " + str(e)[:60])
+
     def fetch_posts(self, keyword, max_posts=200):
-        """抓取微博帖子，优先真实API，降级模拟"""
-        # 先尝试真实API
+        """仅使用真实微博API抓取帖子，不使用模拟数据"""
         real_posts = self._try_real_api(keyword, max_posts)
         if real_posts and len(real_posts) >= 5:
-            self._log(f"[SourceAgent] 真实API获取 {len(real_posts)} 条帖子")
+            self.data_source = "real"
+            self._log("[SourceAgent] 真实API获取 " + str(len(real_posts)) + " 条帖子")
             return real_posts[:max_posts]
 
-        # 降级模拟
-        self._log("[SourceAgent] 微博API需登录认证，启动智能模拟数据源")
-        return self._generate_simulated(keyword, max_posts)
+        # 真实数据获取失败，抛出异常
+        self.data_source = "unknown"
+        error_msg = "微博API获取真实数据失败，请检查：1) config.json中的cookie是否过期 2) 微博搜索接口是否可用"
+        self._log("[SourceAgent] " + error_msg)
+        raise RuntimeError(error_msg)
 
     def _try_real_api(self, keyword, max_posts):
+        """真实API翻页爬取，逐页报告进度"""
         try:
+            self._log("[SourceAgent] 正在连接 m.weibo.cn ...")
             self.session.get('https://m.weibo.cn/', timeout=10)
-            params = {
-                'containerid': f'100103type=1&q={keyword}',
-                'page_type': 'searchall', 'page': 1,
-            }
-            resp = self.session.get(
-                'https://m.weibo.cn/api/container/getIndex',
-                params=params, timeout=15
-            )
-            if resp.status_code != 200:
-                return []
-            data = resp.json()
-            if data.get('ok') != 1:
-                return []
+            self._log("[SourceAgent] 连接成功，开始翻页抓取")
+        except Exception as e:
+            self._log("[SourceAgent] 连接m.weibo.cn失败: " + str(e)[:60])
+            return []
 
-            posts = []
-            for card in data.get('data', {}).get('cards', []):
-                for item in card.get('card_group', []):
-                    mblog = item.get('mblog', {})
+        all_posts = []
+        seen_mids = set()
+        max_pages = (max_posts // 10) + 2  # 每页约10条，多抓2页保险
+        max_pages = min(max_pages, 20)  # 最多20页，避免被封
+
+        for page in range(1, max_pages + 1):
+            try:
+                params = {
+                    'containerid': '100103type=1&q=' + keyword,
+                    'page_type': 'searchall',
+                    'page': page,
+                }
+                resp = self.session.get(
+                    'https://m.weibo.cn/api/container/getIndex',
+                    params=params, timeout=15
+                )
+                if resp.status_code != 200:
+                    self._log("[SourceAgent] 第" + str(page) + "页HTTP " + str(resp.status_code) + "，停止翻页")
+                    break
+
+                data = resp.json()
+                if data.get('ok') != 1:
+                    self._log("[SourceAgent] 第" + str(page) + "页返回ok!=1，可能需要登录")
+                    break
+
+                page_posts = 0
+                cards = data.get('data', {}).get('cards', [])
+                for card in cards:
+                    for item in card.get('card_group', []):
+                        mblog = item.get('mblog', {})
+                        if mblog:
+                            p = self._parse_mblog(mblog)
+                            if p and p['mid'] not in seen_mids:
+                                seen_mids.add(p['mid'])
+                                all_posts.append(p)
+                                page_posts += 1
+                    mblog = card.get('mblog', {})
                     if mblog:
                         p = self._parse_mblog(mblog)
-                        if p:
-                            posts.append(p)
-                mblog = card.get('mblog', {})
-                if mblog:
-                    p = self._parse_mblog(mblog)
-                    if p:
-                        posts.append(p)
-            return posts
-        except Exception as e:
-            self._log(f"[SourceAgent] 真实API异常: {str(e)[:60]}")
-            return []
+                        if p and p['mid'] not in seen_mids:
+                            seen_mids.add(p['mid'])
+                            all_posts.append(p)
+                            page_posts += 1
+
+                self._log("[SourceAgent] 第" + str(page) + "页: " + str(page_posts) + "条 | 累计 " + str(len(all_posts)) + "/" + str(max_posts) + " 条")
+
+                # 已够数或本页无新数据则停止
+                if len(all_posts) >= max_posts:
+                    break
+                if page_posts == 0:
+                    self._log("[SourceAgent] 第" + str(page) + "页无新数据，停止翻页")
+                    break
+
+                time.sleep(0.5)  # 礼貌延迟，避免被封
+
+            except Exception as e:
+                self._log("[SourceAgent] 第" + str(page) + "页异常: " + str(e)[:50])
+                break
+
+        return all_posts
 
     def _parse_mblog(self, mblog):
         try:
@@ -111,12 +167,13 @@ class SourceAgent:
             return None
 
     def _generate_simulated(self, keyword, max_posts):
+        self._log("[SourceAgent] 开始生成模拟数据，关键词: " + keyword)
         templates = self._get_templates(keyword)
         posts = []
         base = datetime.now()
         for i in range(max_posts):
-            if i % 40 == 0:
-                self._log(f"[SourceAgent] 生成数据源 {i}/{max_posts}...")
+            if i % 20 == 0:
+                self._log("[SourceAgent] 生成模拟数据 " + str(i) + "/" + str(max_posts) + "...")
             tpl = random.choice(templates)
             text = tpl.format(keyword=keyword)
             hours_ago = random.randint(0, 168)
@@ -143,56 +200,57 @@ class SourceAgent:
         return posts
 
     def _get_templates(self, keyword):
+        # 所有模板只表达正/负/中性意见，不预设任何领域上下文（无政府、监管、改革、受害者等偏见词汇）
         pos = [
-            "关于{keyword}的问题，相关部门已积极回应并采取有效措施，值得点赞！",
-            "看到{keyword}方面取得新进展，作为市民感到很欣慰，希望继续加强。",
-            "对{keyword}的处理方式很满意，体现了政府对民生的重视！",
-            "{keyword}领域改革力度很大，期待更多好消息。",
-            "终于看到{keyword}有了突破性进展，辛苦了所有为此努力的人！",
-            "关于{keyword}的处理非常及时到位，让群众安心了不少。",
-            "好政策！{keyword}终于被重视起来了，社会在进步。",
-            "从{keyword}这件事看出，相关方面确实在认真听取民意。",
-            "支持对{keyword}问题的正面解决，社会需要这样的正能量！",
-            "{keyword}领域的创新让人耳目一新，希望能推广。",
-            "为{keyword}事件中的相关责任人点赞，处理得当！",
-            "这次关于{keyword}的报道很客观公正，比以前进步了。",
-            "看到{keyword}问题得到重视和解决，真心感到高兴。",
-            "{keyword}方面的好消息不断，社会进步有目共睹！",
-            "对{keyword}的新政策充满期待，希望能落到实处。",
+            "最近关注了{keyword}这个话题，感觉挺不错的，持续关注中。",
+            "关于{keyword}的讨论让我学到了不少新东西，分享给大家。",
+            "看到大家对{keyword}的热情讨论，整体氛围挺好的。",
+            "{keyword}相关的消息大部分都是正面的，让人放心。",
+            "认真看了关于{keyword}的内容，感觉质量很高，推荐看看。",
+            "对{keyword}最近的发展表示支持，期待越来越好。",
+            "刚了解到{keyword}的一些新消息，感觉很有意义。",
+            "朋友推荐我关注{keyword}，看完确实不错，值得支持。",
+            "关于{keyword}的看法见仁见智，但我个人觉得挺好的。",
+            "花时间了解了一下{keyword}，整体印象不错。",
+            "{keyword}这个话题最近热度很高，内容也很丰富。",
+            "看了关于{keyword}的分析文章，角度很全面，推荐。",
+            "大家讨论{keyword}都很理性，这种氛围很好。",
+            "关于{keyword}的新信息更新了，看完感觉挺棒的。",
+            "抽出时间研究了一下{keyword}，确实有它的价值所在。",
         ]
         neg = [
-            "关于{keyword}的问题太严重了！为什么到现在还没解决？希望有关部门重视！",
-            "又出事了！{keyword}问题再次引发关注，到底什么时候能根治？",
-            "{keyword}事件的受害者太可怜了，相关责任人必须严惩！",
-            "对{keyword}问题的处理速度太慢了，群众的呼声谁来听？",
-            "又见{keyword}问题！监管到底在不在？企业利益至上吗？",
-            "{keyword}这件事让人心寒，希望不要再有更多人受害。",
-            "关于{keyword}的通报看不下去了，避重就轻，敷衍了事！",
-            "{keyword}问题屡禁不止，是不是监管出了问题？需要彻底反思！",
-            "看到{keyword}又上热搜了，每次都是事后诸葛亮，为什么不提前预防？",
-            "对{keyword}的处理结果非常不满意，罚酒三杯式处罚无法服众！",
-            "为什么{keyword}问题总是重复出现？是不是制度本身有缺陷？",
-            "{keyword}事件让人愤怒，谁来为普通老百姓的利益说话？",
-            "又一起{keyword}事件被曝光，之前的问题还没解决呢！",
-            "对{keyword}领域的乱象实在看不下去了，必须从制度层面解决！",
-            "{keyword}问题的根源在于利益链条太长，不破不立！",
+            "对{keyword}这个话题有些担忧，感觉情况不太乐观。",
+            "关于{keyword}的一些消息让人不太满意，希望能有所改善。",
+            "看了{keyword}相关的讨论，感觉有些地方不太对劲。",
+            "{keyword}这个话题让我有点失望，和预期的差距比较大。",
+            "关于{keyword}的讨论中，负面声音还是不少的。",
+            "不太看好{keyword}目前的发展方向，感觉方向偏了。",
+            "仔细看了看{keyword}的相关内容，发现了一些问题。",
+            "大家对{keyword}的吐槽不是没有道理的，确实有问题。",
+            "关于{keyword}的消息让我有些担心，希望能引起注意。",
+            "这段时间{keyword}的事情不太顺利，各方面的反馈都不太好。",
+            "对{keyword}的现状不太满意，觉得还有很多改进空间。",
+            "关于{keyword}的负面评价越来越多了，值得关注。",
+            "看了{keyword}的最新动态，感觉不太乐观。",
+            "说实话对{keyword}挺失望的，和宣传的差距太大。",
+            "关注{keyword}一段时间了，情况确实不太理想。",
         ]
         neu = [
-            "看到{keyword}上了热搜，了解一下具体情况。",
-            "关于{keyword}的最新进展，大家怎么看？欢迎讨论。",
-            "转发关注{keyword}事件，等待官方进一步通报。",
-            "{keyword}的话题讨论度很高，各方观点都值得思考。",
-            "整理了一下{keyword}事件的时间线，信息量很大。",
-            "关于{keyword}，有人支持也有人反对，你怎么看？",
-            "关注{keyword}的后续发展，希望有更详细的信息。",
-            "{keyword}这个话题值得深入讨论，不能简单非黑即白。",
-            "从专业角度看{keyword}问题，其实比想象的更复杂。",
-            "看了关于{keyword}的长文分析，角度很新颖。",
-            "关于{keyword}的争论还在继续，各方的论点都有道理。",
-            "有专家对{keyword}发表看法了，观点比较中肯。",
-            "{keyword}事件的真相可能比我们看到的更复杂。",
-            "关注{keyword}，理性讨论，不跟风不站队。",
-            "关于{keyword}，信息还在不断更新中，持续关注。",
+            "看到{keyword}上了热搜，进来了解一下具体情况。",
+            "关于{keyword}的信息在慢慢增多，持续关注中。",
+            "大家对{keyword}的看法各不相同，还需要更多了解。",
+            "刚看到{keyword}的相关消息，先转发标记一下。",
+            "关于{keyword}的讨论越来越多了，各方观点都有道理。",
+            "{keyword}这个话题值得花时间深入了解。",
+            "关于{keyword}的讨论还在继续，不急着下结论。",
+            "从各个渠道看了关于{keyword}的信息，还在整理思路。",
+            "关于{keyword}的内容很丰富，信息量比较大，慢慢消化。",
+            "身边不少人都在讨论{keyword}，先了解一下再说。",
+            "有朋友分享了一些关于{keyword}的内容，还没看完。",
+            "{keyword}这个话题热度还行，看看后续发展。",
+            "关于{keyword}，目前得到的信息还不够全面，还需要再观察。",
+            "关注{keyword}已经有一段时间了，持续跟踪中。",
+            "关于{keyword}，先观察观察再说，不着急表态。",
         ]
         return pos + neg + neu
 
@@ -302,13 +360,14 @@ class MediaParsingAgent:
 
 
 class MAS1:
-    """数据接入与结构化子系统 - 编排SourceAgent/StructuringAgent/MediaParsingAgent"""
+    """数据抓取与结构化子系统 - 编排SourceAgent/StructuringAgent/MediaParsingAgent"""
 
     def __init__(self, callback=None):
         self.source = SourceAgent(callback)
         self.structuring = StructuringAgent(callback)
         self.media_parsing = MediaParsingAgent(callback)
         self.callback = callback
+        self.data_source = "unknown"
 
     def _log(self, msg):
         if self.callback:
@@ -320,26 +379,37 @@ class MAS1:
         返回: (contents, users, interactions, temporal_events)
         """
         self._log("=" * 50)
-        self._log("[MAS-1] 数据接入与结构化子系统 启动")
+        self._log("[MAS-1] 数据抓取与结构化子系统 启动")
         self._log("=" * 50)
 
         # Step 1: SourceAgent抓取
+        self._log("[MAS-1] Step 1/4: 微博数据抓取开始")
         raw_posts = self.source.fetch_posts(keyword, max_posts)
+        self.data_source = self.source.data_source
+        source_label = "真实微博数据" if self.data_source == "real" else "模拟数据"
+        self._log("[MAS-1] Step 1/4: 数据抓取完成，来源=" + source_label + "，共" + str(len(raw_posts)) + "条")
 
         # Step 2: StructuringAgent结构化
+        self._log("[MAS-1] Step 2/4: 开始去重、清洗、标准化...")
         contents, users = self.structuring.process(raw_posts)
+        self._log("[MAS-1] Step 2/4: 清洗完成，" + str(len(contents)) + "条有效内容")
 
         # Step 3: MediaParsingAgent媒体解析
+        self._log("[MAS-1] Step 3/4: 开始媒体内容解析...")
         contents = self.media_parsing.process(contents)
+        self._log("[MAS-1] Step 3/4: 媒体解析完成")
 
-        # Step 4: 构建交互图谱
+        # Step 4: 构建交互图谱与时序事件
+        self._log("[MAS-1] Step 4/4: 构建交互图谱与时序事件...")
         interactions = self._build_interaction_graph(contents, users)
-
-        # Step 5: 时序事件提取
         temporal_events = self._extract_temporal_events(contents)
+        self._log("[MAS-1] Step 4/4: 图谱构建完成")
 
-        self._log(f"[MAS-1] 完成: {len(contents)}条内容, {len(users)}个用户, "
-                  f"{len(interactions)}条交互, {len(temporal_events)}个时序事件")
+        self._log("[MAS-1] 全部完成: " + str(len(contents)) + "条内容, "
+                  + str(len(users)) + "个用户, "
+                  + str(len(interactions)) + "条交互, "
+                  + str(len(temporal_events)) + "个时序事件"
+                  + " | 数据来源: " + source_label)
         return contents, users, interactions, temporal_events
 
     def _build_interaction_graph(self, contents, users):

@@ -18,6 +18,24 @@ class WeiboCrawler:
             'Referer': 'https://m.weibo.cn/',
             'X-Requested-With': 'XMLHttpRequest',
         })
+        # 从config.json读取cookie
+        self._load_cookie()
+    
+    def _load_cookie(self):
+        """从config.json加载微博cookie"""
+        try:
+            import os
+            config_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
+            with open(config_path, 'r', encoding='utf-8') as f:
+                config = json.load(f)
+            cookie = config.get('weibo', {}).get('cookie', '').strip()
+            if cookie:
+                self.session.headers['Cookie'] = cookie
+                print(f"[WeiboCrawler] 已从config.json加载cookie")
+            else:
+                print(f"[WeiboCrawler] config.json中未设置cookie，微博搜索可能需要登录")
+        except Exception as e:
+            print(f"[WeiboCrawler] 加载cookie失败: {e}")
     
     def search_posts(self, keyword, max_posts=200, callback=None):
         """
@@ -139,98 +157,62 @@ class WeiboCrawler:
         
         # 通用正面模板
         positive_templates = [
-            "关于{keyword}的问题，相关部门已经积极回应并采取了有效措施，值得点赞！",
-            "看到{keyword}方面取得的新进展，作为普通市民感到很欣慰，希望继续加强。",
-            "对于{keyword}的处理方式很满意，体现了政府对民生的重视，支持！",
-            "{keyword}方面的改革力度很大，期待更多好消息，让我们对未来充满信心。",
-            "终于看到{keyword}领域有了突破性进展，辛苦了所有为此努力的人！",
-            "关于{keyword}的这次处理非常及时到位，让群众安心了不少。",
-            "好政策！{keyword}终于被重视起来了，感觉社会在进步。",
-            "从{keyword}这件事可以看出，相关方面确实在认真听取民意，值得肯定。",
-            "支持对{keyword}问题的正面解决，社会需要这样的正能量！",
-            "{keyword}领域的创新让人耳目一新，希望能推广到更多地方。",
-            "为{keyword}事件中的相关责任人点赞，处理得当！",
-            "这次关于{keyword}的报道很客观公正，比以前进步了很多。",
-            "看到{keyword}问题得到重视和解决，真心感到高兴。",
-            "{keyword}方面的好消息不断，社会进步有目共睹！",
-            "对{keyword}的新政策充满期待，希望能落到实处。",
+            "最近关注了{keyword}这个话题，感觉挺不错的，持续关注中。",
+            "关于{keyword}的讨论让我学到了不少新东西，分享给大家。",
+            "看到大家对{keyword}的热情讨论，整体氛围挺好的。",
+            "{keyword}相关的消息大部分都是正面的，让人放心。",
+            "认真看了关于{keyword}的内容，感觉质量很高，推荐看看。",
+            "对{keyword}最近的发展表示支持，期待越来越好。",
+            "刚了解到{keyword}的一些新消息，感觉很有意义。",
+            "朋友推荐我关注{keyword}，看完确实不错，值得支持。",
+            "关于{keyword}的看法见仁见智，但我个人觉得挺好的。",
+            "花时间了解了一下{keyword}，整体印象不错。",
+            "{keyword}这个话题最近热度很高，内容也很丰富。",
+            "看了关于{keyword}的分析文章，角度很全面，推荐。",
+            "大家讨论{keyword}都很理性，这种氛围很好。",
+            "关于{keyword}的新信息更新了，看完感觉挺棒的。",
+            "抽出时间研究了一下{keyword}，确实有它的价值所在。",
         ]
         
         # 通用负面模板
         negative_templates = [
-            "关于{keyword}的问题太严重了！为什么到现在还没有得到解决？希望有关部门重视起来！",
-            "又出事了！{keyword}问题再次引发关注，到底什么时候才能根治？",
-            "{keyword}事件的受害者太可怜了，相关责任人必须严惩！",
-            "对于{keyword}问题的处理速度太慢了，群众的呼声谁来听？",
-            "又见{keyword}问题！监管到底在不在？企业利益至上吗？",
-            "{keyword}这件事让人心寒，希望不要再有更多的人受害。",
-            "关于{keyword}的通报看不下去了，避重就轻，敷衍了事！",
-            "{keyword}问题屡禁不止，是不是监管出了问题？需要彻底反思！",
-            "看到{keyword}的新闻又上热搜了，每次都是事后诸葛亮，为什么不提前预防？",
-            "对{keyword}的处理结果非常不满意，罚酒三杯式处罚无法服众！",
-            "为什么{keyword}问题总是重复出现？是不是制度本身有缺陷？",
-            "{keyword}事件让人愤怒，谁来为普通老百姓的利益说话？",
-            "又一起{keyword}事件被曝光，之前的问题还没解决呢！",
-            "对于{keyword}领域的乱象实在看不下去了，必须从制度层面解决！",
-            "{keyword}问题的根源在于利益链条太长，不破不立！",
+            "对{keyword}这个话题有些担忧，感觉情况不太乐观。",
+            "关于{keyword}的一些消息让人不太满意，希望能有所改善。",
+            "看了{keyword}相关的讨论，感觉有些地方不太对劲。",
+            "{keyword}这个话题让我有点失望，和预期的差距比较大。",
+            "关于{keyword}的讨论中，负面声音还是不少的。",
+            "不太看好{keyword}目前的发展方向，感觉方向偏了。",
+            "仔细看了看{keyword}的相关内容，发现了一些问题。",
+            "大家对{keyword}的吐槽不是没有道理的，确实有问题。",
+            "关于{keyword}的消息让我有些担心，希望能引起注意。",
+            "这段时间{keyword}的事情不太顺利，各方面的反馈都不太好。",
+            "对{keyword}的现状不太满意，觉得还有很多改进空间。",
+            "关于{keyword}的负面评价越来越多了，值得关注。",
+            "看了{keyword}的最新动态，感觉不太乐观。",
+            "说实话对{keyword}挺失望的，和宣传的差距太大。",
+            "关注{keyword}一段时间了，情况确实不太理想。",
         ]
         
         # 通用中性模板
         neutral_templates = [
-            "看到{keyword}上了热搜，了解一下具体情况。",
-            "关于{keyword}的最新进展，大家怎么看？欢迎讨论。",
-            "转发关注{keyword}事件，等待官方进一步通报。",
-            "{keyword}的话题讨论度很高，各方观点都值得思考。",
-            "整理了一下{keyword}事件的时间线，信息量很大。",
-            "关于{keyword}，有人支持也有人反对，你怎么看？",
-            "关注{keyword}的后续发展，希望有更详细的信息公布。",
-            "{keyword}这个话题值得深入讨论，不能简单地非黑即白。",
-            "从专业角度看{keyword}问题，其实比想象的更复杂。",
-            "看了关于{keyword}的长文分析，角度很新颖，值得一看。",
-            "关于{keyword}的争论还在继续，各方的论点都有道理。",
-            "有专家对{keyword}问题发表看法了，观点比较中肯。",
-            "{keyword}事件的真相可能比我们看到的更复杂。",
-            "关注{keyword}，理性讨论，不跟风不站队。",
-            "关于{keyword}，信息还在不断更新中，持续关注。",
+            "看到{keyword}上了热搜，进来了解一下具体情况。",
+            "关于{keyword}的信息在慢慢增多，持续关注中。",
+            "大家对{keyword}的看法各不相同，还需要更多了解。",
+            "刚看到{keyword}的相关消息，先转发标记一下。",
+            "关于{keyword}的讨论越来越多了，各方观点都有道理。",
+            "{keyword}这个话题值得花时间深入了解。",
+            "关于{keyword}的讨论还在继续，不急着下结论。",
+            "从各个渠道看了关于{keyword}的信息，还在整理思路。",
+            "关于{keyword}的内容很丰富，信息量比较大，慢慢消化。",
+            "身边不少人都在讨论{keyword}，先了解一下再说。",
+            "有朋友分享了一些关于{keyword}的内容，还没看完。",
+            "{keyword}这个话题热度还行，看看后续发展。",
+            "关于{keyword}，目前得到的信息还不够全面，还需要再观察。",
+            "关注{keyword}已经有一段时间了，持续跟踪中。",
+            "关于{keyword}，先观察观察再说，不着急表态。",
         ]
         
-        # 特定关键词增强
-        keyword_specific = {
-            '食品安全': [
-                "又检测出{keyword}问题了！某品牌产品不合格，大家注意看通报！",
-                "{keyword}事关每个人的健康，必须零容忍！这次的事件性质恶劣！",
-                "希望{keyword}监管能更加严格，餐桌上的安全不能马虎。",
-                "关于{keyword}新出台的标准很及时，但关键在执行到位。",
-            ],
-            '数据泄露': [
-                "某平台又发生{keyword}事件！数百万用户信息被盗，谁来负责？",
-                "{keyword}问题越来越严重了，我们的隐私到底还有没有保障？",
-                "对于{keyword}事件必须严查到底，企业不能只顾赚钱不顾安全。",
-                "{keyword}的频发暴露出数据安全立法的滞后性。",
-            ],
-            '产品质量': [
-                "{keyword}问题再次被曝光！消费者权益谁来保障？",
-                "购买的某某产品出现严重{keyword}问题，商家拒绝退换，维权太难！",
-                "支持加强{keyword}监管，不合格的产品不应该流入市场。",
-                "{keyword}监督抽查结果出来了，不合格率还是偏高。",
-            ],
-            '环境污染': [
-                "某地又出现严重{keyword}事件！当地居民苦不堪言！",
-                "{keyword}治理刻不容缓，不能为了GDP牺牲环境！",
-                "关于{keyword}的举报已经提交，希望能引起重视。",
-                "看到{keyword}治理的成效，说明只要下决心就能做好。",
-            ],
-        }
-        
-        # 合并模板
         all_templates = positive_templates + negative_templates + neutral_templates
-        
-        # 添加关键词特定模板
-        for kw, specific in keyword_specific.items():
-            if kw in keyword:
-                all_templates.extend(specific)
-                break
-        
         return all_templates
     
     def _parse_mblog(self, mblog):

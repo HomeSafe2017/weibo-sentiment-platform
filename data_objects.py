@@ -76,7 +76,7 @@ class TemporalEventObject:
 class RiskAssessmentObject:
     """风险评估对象 - MAS-2核心输出"""
     content_id: str = ""
-    risk_type: str = ""             # 产品质量/服务态度/价格争议/安全事故/虚假宣传/隐私泄露/环境污染/劳资纠纷/其他
+    risk_type: str = ""             # 积极讨论/消极讨论/中立讨论/事实分享/观点表达/其他
     risk_level: str = ""            # low / medium / high / critical
     evidence: List[str] = field(default_factory=list)
     confidence: float = 0.0         # 0.0 ~ 1.0

@@ -70,33 +70,27 @@ class GovernanceAgent:
 {self._fmt_alerts(high_spread)}
 """
 
-        prompt = f"""你是一位资深的舆情分析专家和政策顾问。基于以下微博舆情监测数据，请生成完整的分析报告和治理策略。
+        prompt = f"""你是一位中立的舆情分析专家。基于以下社交媒体的讨论数据，请生成一份客观的分析报告。
 
 {context}
 
 请按照以下格式输出：
 
-## 一、舆情概述
-（用2-3段话概括当前舆情态势、主要关注点和舆论走向）
+## 一、讨论概览
+（用2-3段话概括当前讨论的总体态势、主要关注点和舆论走向）
 
 ## 二、情感分析总结
-（分析正、中、负面情感的深层原因和趋势）
+（分析正面、中立、负面情感的比例和分布特征）
 
-## 三、核心舆情风险点
-（列出3-5个关键风险点，每个包含：风险描述、影响范围、紧急程度、建议应对级别）
+## 三、核心关注点
+（列出3-5个讨论中最突出的关注点/话题方向，每个包含：关注点描述、讨论热度、建议关注程度）
 
-## 四、传播态势研判
-（分析传播路径特征、关键节点影响、扩散趋势预测）
+## 四、讨论态势研判
+（分析讨论的传播特征、关键节点影响、趋势预测）
 
-## 五、政策建议与应对指导
-（针对每个风险点给出具体可操作的政策建议和应对措施，明确责任方和执行时间线）
+## 五、总结与建议
+（基于以上分析，给出总结性观察和建议）"""
 
-## 六、舆论引导策略
-（提出正面宣传和舆论引导的具体方案，包含内容方向、投放渠道、关键话术）
-
-## 七、后续监测建议
-（建议重点关注的方向和关键词、监测频率、预警阈值设置）
-"""
 
         try:
             result = self._call_llm(prompt)
@@ -116,13 +110,13 @@ class GovernanceAgent:
 
                 if rao.risk_level == 'critical' and spread >= 70:
                     action_type = "escalate"
-                    strategy = "立即启动应急响应机制，组织跨部门协同处置"
+                    strategy = "关注度较高，建议重点跟踪并准备应对方案"
                 elif rao.risk_level == 'critical':
                     action_type = "respond"
-                    strategy = "及时发布官方回应，引导舆论走向，遏制不实信息传播"
+                    strategy = "建议及时回应和澄清，引导讨论方向"
                 else:
                     action_type = "monitor"
-                    strategy = "持续监测动态，准备预案，必要时升级响应"
+                    strategy = "保持关注，持续观察动态变化"
 
                 action = GovernanceActionObject(
                     action_id=hashlib.md5(f"{rao.content_id}_{datetime.now().isoformat()}".encode()).hexdigest()[:12],
@@ -161,7 +155,7 @@ class GovernanceAgent:
         payload = {
             'model': self.model_name,
             'messages': [
-                {'role': 'system', 'content': '你是一位资深的舆情分析专家和政策顾问，擅长从海量社交媒体数据中提炼核心观点，评估风险，并给出专业可操作的政策建议。'},
+                {'role': 'system', 'content': '你是一位中立的舆情分析专家，擅长从社交媒体数据中提炼核心观点和讨论趋势，给出客观分析。'},
                 {'role': 'user', 'content': prompt}
             ],
             'temperature': 0.7,

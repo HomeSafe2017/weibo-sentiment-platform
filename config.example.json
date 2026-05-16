@@ -1,0 +1,21 @@
+{
+  siliconflow: {
+    api_key: your-siliconflow-api-key,
+    base_url: https://api.siliconflow.cn/v1/embeddings,
+    model: BAAI/bge-large-zh-v1.5,
+    dimensions: 1024
+  },
+  llm: {
+    model_name: doubao-seed-2-0-lite-260428,
+    base_url: https://ark.cn-beijing.volces.com/api/v3,
+    api_key: your-doubao-api-key
+  },
+  weibo: {
+    max_posts: 200,
+    cookie: your-weibo-cookie
+  },
+  sentiment: {
+    categories: [正面, 负面, 中性],
+    opinion_types: [积极讨论, 消极讨论, 中立讨论, 事实分享, 观点表达, 其他]
+  }
+}
